@@ -1,4 +1,5 @@
 from pathlib import Path
+from app.services.transcription.whisper import TranscriptionResult
 
 from app.schemas.interview import (
     AudioFeatures,
@@ -85,6 +86,7 @@ class InterviewDeliveryPipeline:
         self,
         audio_path: str | Path,
         video_path: str | Path,
+        transcription: TranscriptionResult | None = None,
     ) -> DeliveryAnalysisResult:
         """
         Analyze one interview response using audio and video.
@@ -125,7 +127,8 @@ class InterviewDeliveryPipeline:
         # -------------------------
 
         audio_features = self.audio_analyzer.analyze(
-            audio_path
+            audio_path,
+            transcription=transcription,
         )
 
         audio_scores = self.audio_scorer.score(

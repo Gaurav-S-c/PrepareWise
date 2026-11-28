@@ -1,3 +1,4 @@
+
 from enum import Enum
 from typing import Type, TypeVar
 
@@ -19,22 +20,9 @@ class LLMMode(str, Enum):
 class LLMProviderError(RuntimeError):
     """Raised when all configured LLM providers fail."""
 
-    pass
-
 
 class LLMRouter:
-    """
-    Routes LLM requests to the appropriate provider.
-
-    Learning Mode:
-        Gemini -> Groq
-
-    Interview Mode:
-        Groq -> Gemini
-
-    Ollama Cloud is intentionally not included in the automatic
-    fallback chain.
-    """
+    """Routes LLM requests with automatic provider fallback."""
 
     def __init__(
         self,
@@ -55,22 +43,13 @@ class LLMRouter:
             ],
         }
 
-    def generate(
-        self,
-        mode: LLMMode,
-        prompt: str,
-    ) -> str:
-        """
-        Generate a normal text response using the configured
-        provider priority for the selected mode.
-        """
-
+    def generate(self, mode: LLMMode, prompt: str) -> str:
         if not prompt.strip():
             raise ValueError("Prompt cannot be empty.")
 
         return self._generate_with_fallback(
-            mode=mode,
-            operation=lambda provider: provider.generate(prompt),
+            mode,
+            lambda provider: provider.generate(prompt),
         )
 
     def generate_structured(
@@ -79,27 +58,18 @@ class LLMRouter:
         prompt: str,
         response_schema: Type[T],
     ) -> T:
-        """
-        Generate a structured Pydantic response using the configured
-        provider priority for the selected mode.
-        """
-
         if not prompt.strip():
             raise ValueError("Prompt cannot be empty.")
 
         return self._generate_with_fallback(
-            mode=mode,
-            operation=lambda provider: provider.generate_structured(
+            mode,
+            lambda provider: provider.generate_structured(
                 prompt,
                 response_schema,
             ),
         )
 
-    def _generate_with_fallback(
-        self,
-        mode: LLMMode,
-        operation,
-    ):
+    def _generate_with_fallback(self, mode: LLMMode, operation):
         if mode not in self.routes:
             raise ValueError(f"Unsupported LLM mode: {mode}")
 
@@ -108,7 +78,6 @@ class LLMRouter:
         for provider_name, provider in self.routes[mode]:
             try:
                 return operation(provider)
-
             except Exception as exc:
                 if not self._is_retryable_error(exc):
                     raise
@@ -117,49 +86,49 @@ class LLMRouter:
                     f"{provider_name}: {type(exc).__name__}: {exc}"
                 )
 
-        failure_details = " | ".join(failures)
-
         raise LLMProviderError(
             f"All LLM providers failed for {mode.value} mode. "
-            f"{failure_details}"
+            + " | ".join(failures)
         )
 
     @staticmethod
     def _is_retryable_error(exc: Exception) -> bool:
-        """
-        Determine whether an LLM provider failure should trigger
-        fallback to the next provider.
-
-        Retryable:
-        - Rate limiting (429)
-        - Temporary server failures (5xx)
-        - Timeout
-        - Connection failures
-
-        Non-retryable:
-        - Invalid requests
-        - Invalid schemas
-        - Programming errors
-        - Other application-level errors
-        """
+        """Determine whether a provider failure should trigger fallback."""
 
         status_code = getattr(exc, "status_code", None)
+        error_code = getattr(exc, "code", None)
+        body = getattr(exc, "body", None)
 
+        error = {}
+        if isinstance(body, dict):
+            error = body.get("error", {})
+
+        if not isinstance(error, dict):
+            error = {}
+
+        # Temporary HTTP failures.
         if status_code in {429, 500, 502, 503, 504}:
             return True
-
-        error_code = getattr(exc, "code", None)
 
         if error_code in {429, 500, 502, 503, 504}:
             return True
 
-        if isinstance(
-            exc,
-            (
-                TimeoutError,
-                ConnectionError,
-            ),
-        ):
+        # Groq structured-output validation failures.
+        retryable_codes = {
+            "json_validate_failed",
+            "output_parse_failed",
+        }
+
+        if error.get("code") in retryable_codes:
+            return True
+
+        if error_code in retryable_codes:
+            return True
+
+        # Fallback for provider exceptions that expose the error in text.
+        message = str(exc).lower()
+
+        if any(code in message for code in retryable_codes):
             return True
 
         exception_name = type(exc).__name__.lower()
@@ -171,7 +140,4 @@ class LLMRouter:
             "serviceunavailable",
         )
 
-        return any(
-            name in exception_name
-            for name in retryable_names
-        )
+        return any(name in exception_name for name in retryable_names)

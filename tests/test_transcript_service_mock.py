@@ -169,6 +169,7 @@ def build_service(
 
     service = TranscriptService(
         gemini_client=None,
+        llm_router=None,
     )
 
     service.youtube_service = (

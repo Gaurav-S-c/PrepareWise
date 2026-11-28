@@ -1,0 +1,117 @@
+@import url("https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Inter:wght@400;500;600;700&display=swap");
+
+@import "tailwindcss";
+
+/* ========================================
+   PREPAREWISE — DESIGN SYSTEM
+======================================== */
+
+@theme {
+  --color-paper: #F5F2E9;
+  --color-ink: #292B26;
+  --color-sage: #53664C;
+  --color-teal: #526B80;
+  --color-lavender: #DDD5E5;
+  --color-amber: #DCCB9E;
+  --color-rose: #A45D45;
+  --color-line: #D6D0C4;
+
+  --color-sand: #E8E1D3;
+  --color-olive: #53664C;
+  --color-terracotta: #A45D45;
+  --color-slate: #526B80;
+  --color-ochre: #DCCB9E;
+  --color-dusty-lavender: #DDD5E5;
+  --color-surface: #E8E1D3;
+
+  --font-sans: "Inter", sans-serif;
+  --font-mono: "DM Mono", monospace;
+}
+
+:root {
+  font-family: "Inter", sans-serif;
+  color: #292B26;
+  background: #F5F2E9;
+
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+
+  /* PrepareWise colour variables */
+  --paper: #F5F2E9;
+  --ink: #292B26;
+  --sage: #53664C;
+  --teal: #526B80;
+  --lavender: #DDD5E5;
+  --amber: #DCCB9E;
+  --rose: #A45D45;
+  --line: #D6D0C4;
+
+  /* Supporting text colours */
+  --muted: #66685F;
+  --surface: #E8E1D3;
+  --sand: #E8E1D3;
+  --olive: #53664C;
+  --terracotta: #A45D45;
+  --slate: #526B80;
+  --ochre: #DCCB9E;
+  --dusty-lavender: #DDD5E5;
+}
+
+
+html {
+  min-width: 320px;
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+
+  color: var(--ink);
+
+  /* Paper texture background */
+  background-color: var(--paper);
+  background-image: url("./assets/paper-texture.png");
+  background-position: center;
+  background-size: cover;
+  background-repeat: no-repeat;
+  background-attachment: fixed;
+}
+
+
+@layer base{
+  a {
+    color: inherit;
+    text-decoration: none;
+  }
+  * {
+  box-sizing: border-box;
+}
+  button,
+  input,
+  textarea,
+  select {
+    font: inherit;
+  }
+  button {
+  cursor: pointer;
+  }
+}
+
+::selection {
+  color: #FFFFFF;
+  background: var(--sage);
+}
+
+#root {
+  min-height: 100vh;
+}
+
+/* Consistent keyboard accessibility */
+:focus-visible {
+  outline: 2px solid var(--teal);
+  outline-offset: 3px;
+}

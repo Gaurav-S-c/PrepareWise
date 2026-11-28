@@ -186,6 +186,33 @@ IMPORTANT RULES:
 - Provide concise, actionable feedback explaining the most important
   strengths and weaknesses in the answer.
 
+OUTPUT REQUIREMENTS — MANDATORY:
+
+Return every field in the SubstanceEvaluation response schema.
+
+The response MUST contain these exact fields:
+
+- relevance: number from 0 to 100
+- correctness: number from 0 to 100
+- completeness: number from 0 to 100
+- technical_depth: number from 0 to 100
+- structure: number from 0 to 100
+- evidence_examples: number from 0 to 100
+- clarity: number from 0 to 100
+- conciseness: number from 0 to 100
+- repetition: number from 0 to 100
+- tangents: number from 0 to 100
+- strengths: array of strings
+- areas_for_improvement: array of strings
+- feedback: string
+
+IMPORTANT:
+- The feedback field is mandatory and must never be omitted.
+- Provide feedback even when the answer is irrelevant or incorrect.
+- Every numerical dimension must receive a score.
+- Use empty arrays if no meaningful strengths or improvements exist.
+- Do not add fields outside the response schema.
+
 Return only the structured response matching the provided schema.
 """
 
@@ -301,42 +328,29 @@ as the entire representation of the candidate.
 
 FINAL FEEDBACK REQUIREMENTS:
 
-1. overall_score:
-   Provide an overall score from 0 to 100 based on the candidate's
-   demonstrated performance across the interview.
+You MUST generate all four fields defined in the response schema.
 
-2. strengths:
-   Identify the candidate's strongest demonstrated areas.
-   Use evidence from multiple answers when possible.
+1. strengths:
+   A list of specific strengths demonstrated by the candidate.
 
-3. areas_for_improvement:
-   Identify the most important recurring weaknesses or gaps.
-   Focus on actionable areas rather than isolated minor mistakes.
+2. areas_for_improvement:
+   A list of specific weaknesses or knowledge gaps.
 
-4. recommendations:
-   Provide specific recommendations that would help the candidate
-   improve their interview performance.
+3. recommendations:
+   A list of actionable recommendations based on the weaknesses.
 
-5. summary:
-   Provide a concise overall summary of the candidate's performance.
+4. summary:
+   A concise overall assessment of the candidate's interview performance.
 
-IMPORTANT RULES:
-
-- Base the feedback only on the supplied interview evaluations.
-- Do not invent skills, experience, technologies, or achievements.
-- Do not assume knowledge that the candidate did not demonstrate.
-- Distinguish recurring patterns from isolated mistakes.
-- Consider both substance and delivery.
-- Consider technical performance where technical questions were asked.
-- Consider communication quality based on the supplied evaluation data.
-- Do not evaluate personality, intelligence, mental state, confidence,
-  or emotional state.
-- Do not make claims about characteristics that cannot be established
-  from the supplied interview data.
-- Recommendations should directly follow from observed weaknesses.
-- Strengths and improvement areas should be concise and specific.
-- The overall score should reflect the candidate's demonstrated
-  performance across the supplied answers.
+IMPORTANT:
+- Every field is mandatory.
+- Never omit a field.
+- Use an empty list only when no meaningful items can be identified.
+- The summary must always contain a meaningful assessment.
+- Do not generate an overall_score. Numerical scores are calculated
+  separately by the application.
+- Base all feedback strictly on the supplied evaluations.
+- Return only valid JSON matching the supplied response schema.
 
 Return only the structured response matching the provided schema.
 """

@@ -66,6 +66,8 @@ class GroqClient(LLMProvider):
         """
         Generate a structured response and validate it
         against the provided Pydantic model.
+
+        Retry once when Groq returns invalid structured JSON.
         """
 
         if not prompt.strip():
@@ -74,32 +76,74 @@ class GroqClient(LLMProvider):
         schema = response_schema.model_json_schema()
         self._make_schema_strict(schema)
 
-        response = self.client.chat.completions.create(
-            model=self.model,
-            messages=[
-                {
-                    "role": "user",
-                    "content": prompt,
-                }
-            ],
-            response_format={
-                "type": "json_schema",
-                "json_schema": {
-                    "name": response_schema.__name__,
-                    "schema": schema,
-                    "strict": True,
+        def request_structured_response(current_prompt: str):
+            response = self.client.chat.completions.create(
+                model=self.model,
+                messages=[
+                    {
+                        "role": "user",
+                        "content": current_prompt,
+                    }
+                ],
+                response_format={
+                    "type": "json_schema",
+                    "json_schema": {
+                        "name": response_schema.__name__,
+                        "schema": schema,
+                        "strict": True,
+                    },
                 },
-            },
-        )
-
-        content = response.choices[0].message.content
-
-        if not content:
-            raise RuntimeError(
-                "Groq returned an empty response."
             )
 
-        return response_schema.model_validate_json(content)
+            content = response.choices[0].message.content
+
+            if not content:
+                raise RuntimeError(
+                    "Groq returned an empty response."
+                )
+
+            return response_schema.model_validate_json(content)
+
+        try:
+            return request_structured_response(prompt)
+
+        except Exception as first_error:
+            error_message = str(first_error).lower()
+
+            retryable = any(
+                error in error_message
+                for error in (
+                    "json_validate_failed",
+                    "output_parse_failed",
+                    "validation error",
+                    "validationerror",
+                    "generated json does not match expected schema",
+                )
+            )
+
+            if not retryable:
+                raise
+
+            retry_prompt = (
+                prompt
+                + "\n\nIMPORTANT CORRECTION:\n"
+                + "Your previous response did not satisfy the required "
+                + "JSON schema. Generate the complete response again. "
+                + "Include EVERY required property exactly as defined "
+                + "in the schema. Do not omit any field, including "
+                + "'feedback'. Return only valid JSON."
+            )
+
+            try:
+                return request_structured_response(retry_prompt)
+
+            except Exception as retry_error:
+                raise RuntimeError(
+                    "Groq structured generation failed after one retry. "
+                    f"First error: {first_error}. "
+                    f"Retry error: {retry_error}"
+                ) from retry_error
+
 
     @staticmethod
     def _make_schema_strict(schema: dict) -> None:

@@ -10,7 +10,7 @@ from app.services.interview.delivery import (
 
 
 class FakeAudioAnalyzer:
-    def analyze(self, audio_path):
+    def analyze(self, audio_path,transcription=None):
         return AudioFeatures(
             duration_seconds=30.0,
             speech_duration_seconds=24.0,

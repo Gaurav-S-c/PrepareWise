@@ -74,6 +74,7 @@ class FakeDeliveryPipeline:
         self,
         audio_path,
         video_path,
+         transcription=None,
     ):
         self.called = True
         return FakeDeliveryResult()

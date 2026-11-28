@@ -15,30 +15,46 @@ class InterviewSubstanceAnalyzer:
         self.llm_router = llm_router
 
     def analyze(
-        self,
-        candidate_answer: CandidateAnswer,
-    ) -> SubstanceEvaluation:
-        """Evaluate a candidate's answer against the interview question."""
+              self,
+              candidate_answer: CandidateAnswer,
+              ) -> SubstanceEvaluation:
+                transcript = candidate_answer.transcript.strip()
 
-        transcript = candidate_answer.transcript.strip()
+                if not transcript:
+                    raise ValueError("Candidate answer transcript cannot be empty.")
 
-        if not transcript:
-            raise ValueError(
-                "Candidate answer transcript cannot be empty."
-            )
+                question = candidate_answer.question
 
-        question = candidate_answer.question
+                prompt = SUBSTANCE_EVALUATION_PROMPT.format(
+                    question=question.question,
+                    category=question.category,
+                    topic=question.topic,
+                    difficulty=question.difficulty,
+                    transcript=transcript,
+                )
 
-        prompt = SUBSTANCE_EVALUATION_PROMPT.format(
-            question=question.question,
-            category=question.category,
-            topic=question.topic,
-            difficulty=question.difficulty,
-            transcript=transcript,
-        )
+                evaluation = self.llm_router.generate_structured(
+                    mode=LLMMode.INTERVIEW,
+                    prompt=prompt,
+                    response_schema=SubstanceEvaluation,
+                )
 
-        return self.llm_router.generate_structured(
-            mode=LLMMode.INTERVIEW,
-            prompt=prompt,
-            response_schema=SubstanceEvaluation,
-        )
+                if not evaluation.feedback:
+                    strengths = (
+                        "; ".join(evaluation.strengths)
+                        if evaluation.strengths
+                        else "No significant strengths were demonstrated."
+                    )
+
+                    improvements = (
+                        "; ".join(evaluation.areas_for_improvement)
+                        if evaluation.areas_for_improvement
+                        else "No major improvements were identified."
+                    )
+
+                    evaluation.feedback = (
+                        f"Strengths: {strengths} "
+                        f"Areas for improvement: {improvements}"
+                    )
+
+                return evaluation

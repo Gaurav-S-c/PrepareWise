@@ -1,16 +1,29 @@
-# Environment
+
+# Environment variables and secrets
 .env
 .env.*
+!.env.example
 
-# Virtual environments
+# Python virtual environments
 venv/
 .venv/
 env/
 
-# Python
+# Python cache and compiled files
 __pycache__/
 *.py[cod]
 *.pyo
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Node dependencies
+node_modules/
+
+# Build outputs
+dist/
+build/
+.vite/
 
 # IDE
 .vscode/
@@ -19,13 +32,34 @@ __pycache__/
 # OS
 .DS_Store
 Thumbs.db
+desktop.ini
 
 # Logs
 *.log
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
 
-# Local data
+# Local databases
 *.db
 *.sqlite3
 
 # Temporary files
 *.tmp
+*.temp
+
+# Python packaging
+*.egg-info/
+.eggs/
+wheels/
+
+# Coverage
+.coverage
+htmlcov/
+
+# Local uploads and generated media
+uploads/
+temp/
+
+# Local Python wheel files
+*.whl

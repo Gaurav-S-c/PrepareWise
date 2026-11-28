@@ -1,4 +1,5 @@
 from pathlib import Path
+from app.services.transcription.whisper import TranscriptionResult
 
 from app.schemas.interview import (
     AnswerEvaluation,
@@ -38,6 +39,7 @@ class InterviewAnswerEvaluator:
         candidate_answer: CandidateAnswer,
         audio_path: str | Path,
         video_path: str | Path,
+        transcription: TranscriptionResult | None = None,
     ) -> AnswerEvaluation:
         """
         Evaluate one candidate answer using delivery and substance
@@ -70,6 +72,7 @@ class InterviewAnswerEvaluator:
         delivery_result = self.delivery_pipeline.analyze(
             audio_path=audio_path,
             video_path=video_path,
+            transcription=transcription,
         )
 
         substance_result = self.substance_analyzer.analyze(

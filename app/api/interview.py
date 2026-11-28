@@ -1,4 +1,15 @@
-from fastapi import APIRouter, Body
+import tempfile
+from pathlib import Path
+
+from fastapi import (
+    APIRouter,
+    Body,
+    File,
+    Form,
+    HTTPException,
+    UploadFile,
+)
+from pydantic import ValidationError
 
 from app.schemas.interview import (
     AnswerEvaluation,
@@ -6,6 +17,7 @@ from app.schemas.interview import (
     FollowUpRequest,
     FollowUpResponse,
     InterviewFeedback,
+    InterviewQuestion,
     InterviewReport,
     QuestionGenerationRequest,
     QuestionGenerationResponse,
@@ -21,6 +33,8 @@ from app.services.interview.feedback import InterviewFeedbackGenerator
 from app.services.llm.client import GeminiClient
 from app.services.llm.router import LLMRouter
 from app.services.llm.groq import GroqClient
+from app.services.audio.analyzer import AudioAnalyzer
+from app.services.transcription.whisper import WhisperTranscriber
 
 
 router = APIRouter()
@@ -140,6 +154,126 @@ def analyze_delivery(
         "vision_scores": result.vision_scores,
         "delivery_scores": result.delivery_scores,
     }
+
+MAX_RECORDING_SIZE = 50 * 1024 * 1024  # 50 MB
+
+
+@router.post(
+    "/evaluate-upload",
+    response_model=AnswerEvaluation,
+    summary="Upload and evaluate an interview answer",
+    description=(
+        "Upload a question-wise WebM recording containing audio and video. "
+        "The recording is transcribed and evaluated, then its temporary "
+        "file is deleted."
+    ),
+)
+def evaluate_uploaded_answer(
+    question_json: str = Form(...),
+    recording: UploadFile = File(...),
+) -> AnswerEvaluation:
+    """Transcribe and evaluate one uploaded interview answer."""
+
+    # Validate the question received with this recording.
+    try:
+        question = InterviewQuestion.model_validate_json(
+            question_json
+        )
+    except ValidationError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail="Invalid interview question data.",
+        ) from exc
+
+    temp_path = None
+    delivery_pipeline = None
+
+    try:
+        # Create a temporary file for the uploaded recording.
+        with tempfile.NamedTemporaryFile(
+            suffix=".webm",
+            delete=False,
+        ) as temp_file:
+            temp_path = Path(temp_file.name)
+
+            total_size = 0
+
+            while True:
+                chunk = recording.file.read(1024 * 1024)
+
+                if not chunk:
+                    break
+
+                total_size += len(chunk)
+
+                if total_size > MAX_RECORDING_SIZE:
+                    raise HTTPException(
+                        status_code=413,
+                        detail="Recording exceeds the 50 MB limit.",
+                    )
+
+                temp_file.write(chunk)
+
+        if total_size == 0:
+            raise HTTPException(
+                status_code=400,
+                detail="The uploaded recording is empty.",
+            )
+
+        # Load Whisper once and transcribe the recording.
+        transcriber = WhisperTranscriber()
+
+        transcription = transcriber.transcribe(
+            temp_path
+        )
+
+        if not transcription.text.strip():
+            raise HTTPException(
+                status_code=422,
+                detail="No speech could be detected in the recording.",
+            )
+
+        # Build the candidate answer using the generated transcript.
+        candidate_answer = CandidateAnswer(
+            question=question,
+            transcript=transcription.text,
+        )
+
+        # Reuse the same Whisper transcription during audio analysis.
+        audio_analyzer = AudioAnalyzer(
+            transcriber=transcriber,
+        )
+
+        delivery_pipeline = InterviewDeliveryPipeline(
+            audio_analyzer=audio_analyzer,
+        )
+
+        llm_router = _create_llm_router()
+
+        substance_analyzer = InterviewSubstanceAnalyzer(
+            llm_router=llm_router,
+        )
+
+        evaluator = InterviewAnswerEvaluator(
+            delivery_pipeline=delivery_pipeline,
+            substance_analyzer=substance_analyzer,
+        )
+
+        # The same WebM file is used for audio and video analysis.
+        return evaluator.evaluate(
+            candidate_answer=candidate_answer,
+            audio_path=temp_path,
+            video_path=temp_path,
+            transcription=transcription,
+        )
+
+    finally:
+        # Release vision resources and remove temporary media.
+        if delivery_pipeline is not None:
+            delivery_pipeline.close()
+
+        if temp_path is not None:
+            temp_path.unlink(missing_ok=True)
 
 
 @router.post(

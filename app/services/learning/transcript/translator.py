@@ -1,8 +1,9 @@
+
 from app.schemas.learning import (
     TranscriptSegment,
     VideoTranscript,
 )
-from app.services.llm.client import GeminiClient
+from app.services.llm.router import LLMMode, LLMRouter
 
 
 class EnglishTranscriptTranslator:
@@ -10,13 +11,13 @@ class EnglishTranscriptTranslator:
     Convert Hindi, Hinglish, or mixed-language transcripts
     into natural English while preserving timestamps.
 
-    Translation is performed in batches to avoid making
-    one Gemini request for every transcript segment.
+    Translation is performed in batches using the Learning
+    LLM route, allowing fallback from Gemini to Groq.
     """
 
     def __init__(
         self,
-        gemini_client: GeminiClient,
+        llm_router: LLMRouter,
         batch_size: int = 30,
     ):
         if batch_size <= 0:
@@ -24,37 +25,24 @@ class EnglishTranscriptTranslator:
                 "Batch size must be greater than 0."
             )
 
-        self.gemini_client = gemini_client
+        self.llm_router = llm_router
         self.batch_size = batch_size
 
     def translate(
         self,
         transcript: VideoTranscript,
     ) -> VideoTranscript:
-        """
-        Translate the transcript into English.
-
-        Transcript segments are processed in batches.
-        Original timestamps and durations are preserved.
-        """
+        """Translate transcript segments into English."""
 
         if not transcript.segments:
             raise ValueError(
                 "Transcript contains no segments."
             )
 
-        # --------------------------------------------------
-        # English transcripts do not need translation.
-        # --------------------------------------------------
-
         if transcript.language_code.lower() == "en":
             return transcript
 
         translated_segments = []
-
-        # --------------------------------------------------
-        # Process transcript in batches.
-        # --------------------------------------------------
 
         for start_index in range(
             0,
@@ -66,13 +54,11 @@ class EnglishTranscriptTranslator:
                 start_index + self.batch_size
             ]
 
-            translated_texts = self._translate_batch(
-                batch
-            )
+            translated_texts = self._translate_batch(batch)
 
             if len(translated_texts) != len(batch):
                 raise RuntimeError(
-                    "Gemini returned a different number "
+                    "The LLM returned a different number "
                     "of translations than input segments."
                 )
 
@@ -111,22 +97,16 @@ class EnglishTranscriptTranslator:
         self,
         segments: list[TranscriptSegment],
     ) -> list[str]:
-        """
-        Translate one batch of transcript segments
-        using a single Gemini request.
-        """
+        """Translate one batch using the Learning LLM route."""
 
         transcript_lines = []
 
         for index, segment in enumerate(segments):
             transcript_lines.append(
-                f"SEGMENT {index}:\n"
-                f"{segment.text}"
+                f"SEGMENT {index}:\n{segment.text}"
             )
 
-        transcript_text = "\n\n".join(
-            transcript_lines
-        )
+        transcript_text = "\n\n".join(transcript_lines)
 
         prompt = f"""
 Convert the following video transcript segments
@@ -163,8 +143,9 @@ SEGMENT 2: translated text
 and so on.
 """
 
-        response = self.gemini_client.generate(
-            prompt
+        response = self.llm_router.generate(
+            mode=LLMMode.LEARNING,
+            prompt=prompt,
         )
 
         return self._parse_batch_response(
@@ -177,19 +158,14 @@ and so on.
         response: str,
         expected_count: int,
     ) -> list[str]:
-        """
-        Parse Gemini's batch translation response.
-        """
+        """Parse the LLM's batch translation response."""
 
         translations = []
 
         for line in response.splitlines():
             line = line.strip()
 
-            if not line:
-                continue
-
-            if not line.startswith("SEGMENT "):
+            if not line or not line.startswith("SEGMENT "):
                 continue
 
             separator = line.find(":")
@@ -197,14 +173,10 @@ and so on.
             if separator == -1:
                 continue
 
-            translated_text = (
-                line[separator + 1:].strip()
-            )
+            translated_text = line[separator + 1:].strip()
 
             if translated_text:
-                translations.append(
-                    translated_text
-                )
+                translations.append(translated_text)
 
         if len(translations) != expected_count:
             raise RuntimeError(

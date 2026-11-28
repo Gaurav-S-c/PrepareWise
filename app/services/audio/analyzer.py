@@ -13,7 +13,10 @@ from app.services.audio.features import (
     speech_duration,
     word_count,
 )
-from app.services.transcription.whisper import WhisperTranscriber
+from app.services.transcription.whisper import (
+    TranscriptionResult,
+    WhisperTranscriber,
+    )
 from silero_vad import get_speech_timestamps, load_silero_vad
 
 
@@ -59,6 +62,7 @@ class AudioAnalyzer:
     def analyze(
         self,
         audio_path: str | Path,
+        transcription: TranscriptionResult | None = None,
     ) -> AudioFeatures:
         """Analyze one interview audio recording."""
 
@@ -120,9 +124,8 @@ class AudioAnalyzer:
             for pause in pause_values
         )
 
-        transcription = self.transcriber.transcribe(
-            path
-        )
+        if transcription is None:
+            transcription = self.transcriber.transcribe(path)
 
         word_count_value = word_count(
             transcription.text
@@ -189,7 +192,7 @@ class AudioAnalyzer:
             samples = []
 
             for frame in container.decode(
-                audio=audio_stream.index
+                audio_stream
             ):
                 output_frames = resampler.resample(
                     frame

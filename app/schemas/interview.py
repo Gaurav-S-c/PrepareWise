@@ -145,7 +145,12 @@ class SubstanceEvaluation(BaseModel):
     strengths: list[str]
     areas_for_improvement: list[str]
 
-    feedback: str
+    feedback: str = Field(
+        description=(
+            "Mandatory concise, actionable feedback explaining the "
+            "candidate's most important strengths and weaknesses."
+        )
+    )
 
 
 class AnswerEvaluation(BaseModel):

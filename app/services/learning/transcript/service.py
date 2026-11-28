@@ -13,6 +13,8 @@ from app.services.learning.transcript.translator import (
 )
 from app.services.llm.client import GeminiClient
 
+from app.services.llm.router import LLMRouter
+
 
 class TranscriptService:
     """
@@ -32,15 +34,15 @@ class TranscriptService:
        video understanding for bounded sections only.
     """
 
-    def __init__(self, gemini_client: GeminiClient):
+    def __init__(self,gemini_client: GeminiClient,llm_router: LLMRouter,):
         self.youtube_service = YouTubeTranscriptService()
 
         self.gemini_service = GeminiTranscriptService(
-            gemini_client
+        gemini_client
         )
 
         self.translator = EnglishTranscriptTranslator(
-            gemini_client
+        llm_router
         )
 
     def fetch_full(

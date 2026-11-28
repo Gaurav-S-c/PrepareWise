@@ -24,8 +24,16 @@ from app.services.learning.transcript.retriever import TranscriptRetriever
 from app.services.learning.quiz.generator import QuizGenerator
 from app.services.learning.quiz.evaluator import QuizEvaluator
 
+from app.services.llm.groq import GroqClient
+from app.services.llm.router import LLMRouter
+
 router = APIRouter()
 
+def _create_llm_router() -> LLMRouter:
+    return LLMRouter(
+        gemini=GeminiClient(),
+        groq=GroqClient(),
+    )
 
 @router.post(
     "/concepts",
@@ -41,8 +49,8 @@ def extract_concepts(
 ) -> ConceptExtraction:
     """Extract learning concepts from the provided topic."""
 
-    gemini_client = GeminiClient()
-    extractor = ConceptExtractor(gemini_client)
+    llm_router = _create_llm_router()
+    extractor = ConceptExtractor(llm_router)
 
     return extractor.extract(topic)
 
@@ -85,9 +93,11 @@ def fetch_transcript(
     """Fetch a full transcript for a YouTube video."""
 
     gemini_client = GeminiClient()
+    llm_router = _create_llm_router()
 
     transcript_service = TranscriptService(
         gemini_client=gemini_client,
+        llm_router=llm_router,
     )
 
     return transcript_service.fetch_full(
@@ -110,9 +120,11 @@ def fetch_transcript_section(
     """Fetch a transcript for a specific video section."""
 
     gemini_client = GeminiClient()
+    llm_router = _create_llm_router()
 
     transcript_service = TranscriptService(
         gemini_client=gemini_client,
+        llm_router=llm_router,
     )
 
     return transcript_service.fetch_section(
@@ -137,8 +149,6 @@ def ask_tutor(
     request: TutorAPIRequest,
 ) -> TutorResponse:
     """Answer a learner question using transcript RAG when available."""
-
-    gemini_client = GeminiClient()
 
     retrieved_chunks = []
 
@@ -171,7 +181,8 @@ def ask_tutor(
         retrieved_transcript_chunks=retrieved_chunks,
     )
 
-    tutor = AITutor(gemini_client)
+    llm_router = _create_llm_router()
+    tutor = AITutor(llm_router)
 
     return tutor.answer(tutor_request)
 
@@ -192,11 +203,8 @@ def generate_quiz(
 ) -> Quiz:
     """Generate a quiz using the requested source type."""
 
-    gemini_client = GeminiClient()
-
-    quiz_generator = QuizGenerator(
-        gemini_client=gemini_client,
-    )
+    llm_router = _create_llm_router()
+    quiz_generator = QuizGenerator(llm_router)
 
     return quiz_generator.generate(request)
 
